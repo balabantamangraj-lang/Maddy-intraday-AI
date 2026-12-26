@@ -191,7 +191,7 @@ def evaluate_trade_risk(
 
     # 7. SL% floor & ceiling
     sl_pct = (risk_per_share / entry_price) * 100.0
-    if sl_pct < config.min_sl_pct:
+    if sl_pct + 0.005 < config.min_sl_pct:
         return RiskDecision(
             approved=False,
             reason=f"BLOCKED: SL too tight ({sl_pct:.2f}% < {config.min_sl_pct:.2f}% floor; MIS costs hurt RR)",
@@ -208,7 +208,7 @@ def evaluate_trade_risk(
 
     # 8. Risk-Reward check
     gross_rr = reward_per_share / risk_per_share
-    if gross_rr < config.min_rr:
+    if gross_rr + 0.005 < config.min_rr:
         return RiskDecision(
             approved=False,
             reason=f"BLOCKED: Gross RR {gross_rr:.2f} below min {config.min_rr:.2f}",
