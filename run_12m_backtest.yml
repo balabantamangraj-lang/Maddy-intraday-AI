@@ -1,0 +1,74 @@
+name: Run 12-Month Nifty 50 Backtest (Rs 1L)
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'History days to backtest'
+        required: false
+        default: '365'
+      interval:
+        description: 'Candle interval (15m or 5m)'
+        required: false
+        default: '15m'
+      capital:
+        description: 'Capital in INR'
+        required: false
+        default: '100000'
+
+permissions:
+  contents: read
+
+jobs:
+  backtest-12m:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore 12m SmartAPI history cache
+        uses: actions/cache@v4
+        with:
+          path: data_cache
+          key: maddy-intraday-cache-${{ github.event.inputs.interval || '15m' }}-${{ github.event.inputs.days || '365' }}
+
+      - name: Build SmartAPI historical cache (resumes if cached)
+        env:
+          ANGEL_API_KEY: ${{ secrets.ANGEL_API_KEY }}
+          ANGEL_CLIENT_ID: ${{ secrets.ANGEL_CLIENT_ID }}
+          ANGEL_PIN: ${{ secrets.ANGEL_PIN }}
+          ANGEL_TOTP_SECRET: ${{ secrets.ANGEL_TOTP_SECRET }}
+        run: |
+          python build_history_cache.py --interval "${{ github.event.inputs.interval || '15m' }}" --days "${{ github.event.inputs.days || '365' }}"
+
+      - name: Run Rs 1L portfolio backtest
+        id: run_bt
+        run: |
+          python portfolio_backtest_12m.py --interval "${{ github.event.inputs.interval || '15m' }}" --capital "${{ github.event.inputs.capital || '100000' }}" | tee backtest_12m_report.txt
+
+      - name: Upload report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-12m-report
+          path: backtest_12m_report.txt
+
+      - name: Send Telegram summary
+        env:
+          INTRADAY_TELEGRAM_BOT_TOKEN: ${{ secrets.INTRADAY_TELEGRAM_BOT_TOKEN }}
+          INTRADAY_TELEGRAM_CHAT_ID: ${{ secrets.INTRADAY_TELEGRAM_CHAT_ID }}
+        run: |
+          python - << 'EOF'
+          from pathlib import Path
+          from alerts import send_telegram_message
+          txt = Path("backtest_12m_report.txt").read_text(encoding="utf-8")
+          snippet = "[Maddy Intraday] 12-Month Backtest Done (Rs. 1L):\n\n" + txt[-3500:]
+          send_telegram_message(snippet)
+          EOF
