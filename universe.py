@@ -67,7 +67,7 @@ NIFTY50_SECTORS: Dict[str, str] = {
     "ADANIPORTS": "PORTS",
     "ADANIENT": "CONGLOMERATE",
     "BHARTIARTL": "TELECOM",
-    "ULTRATECH": "CEMENT",
+    "ULTRACEMCO": "CEMENT",
     "GRASIM": "CEMENT",
 }
 
