@@ -274,3 +274,122 @@ def scan_latest_orb_retest(
                     )
 
     return None
+
+
+# =====================================================================
+# Verified 12m x 51-Stock Paper-Only Winner: GAP & GO (RVOL Top 2)
+# Rules: 1.5%-4.0% gap vs prev close, 09:15-09:30 bar closes in gap dir,
+#        Nifty 50 spot trend aligned, ranked strictly by RVOL,
+#        Top 2 stocks from DIFFERENT sectors, SL 2.0%, Target 1:1.5 (3.0%).
+# =====================================================================
+def scan_gap_and_go_rvol_top2(
+    symbol_dfs: dict[str, pd.DataFrame],
+    nifty_df: Optional[pd.DataFrame],
+    sector_map: Optional[dict[str, str]] = None,
+    min_gap_pct: float = 1.5,
+    max_gap_pct: float = 4.0,
+    sl_pct: float = 2.0,
+    target_rr: float = 1.5,
+    max_picks: int = 2,
+) -> list[IntradaySignal]:
+    """Return up to max_picks Gap & Go signals from distinct sectors, ranked by 09:15 RVOL."""
+    if not symbol_dfs:
+        return []
+
+    nifty_dir = 0
+    if nifty_df is not None and not nifty_df.empty:
+        nd = nifty_df.copy()
+        nd["dt"] = pd.to_datetime(nd.index if isinstance(nd.index, pd.DatetimeIndex) else nd["timestamp"])
+        nd = nd.sort_values("dt")
+        nd["date"] = nd["dt"].dt.date
+        latest_date = nd["date"].iloc[-1]
+        today_n = nd[nd["date"] == latest_date]
+        if not today_n.empty:
+            nd["ema9"] = nd["Close"].ewm(span=9, adjust=False).mean()
+            nd["ema20"] = nd["Close"].ewm(span=20, adjust=False).mean()
+            t0 = nd[nd["date"] == latest_date].iloc[0]
+            day_open = float(t0["Open"])
+            if float(t0["Close"]) > day_open and float(t0["ema9"]) > float(t0["ema20"]):
+                nifty_dir = 1
+            elif float(t0["Close"]) < day_open and float(t0["ema9"]) < float(t0["ema20"]):
+                nifty_dir = -1
+
+    candidates: list[IntradaySignal] = []
+    for sym, raw_df in symbol_dfs.items():
+        if raw_df is None or len(raw_df) < 25:
+            continue
+        df = raw_df.copy()
+        df["dt"] = pd.to_datetime(df.index if isinstance(df.index, pd.DatetimeIndex) else df["timestamp"])
+        df = df.sort_values("dt").reset_index(drop=True)
+        df["date"] = df["dt"].dt.date
+        df["hm"] = df["dt"].dt.strftime("%H:%M")
+        df["vol_med20"] = df["Volume"].rolling(20, min_periods=5).median().shift(1)
+        df["rvol"] = df["Volume"] / df["vol_med20"].replace(0, float("nan"))
+
+        daily_close = df.groupby("date")["Close"].last().shift(1)
+        latest_date = df["date"].iloc[-1]
+        prev_close = daily_close.get(latest_date)
+        if prev_close is None or pd.isna(prev_close) or float(prev_close) <= 0:
+            continue
+
+        today_df = df[df["date"] == latest_date]
+        if today_df.empty:
+            continue
+        r0 = today_df.iloc[0]
+        if r0["hm"] != "09:15":
+            continue
+
+        open_px = float(r0["Open"])
+        close_px = float(r0["Close"])
+        gap_pct = ((open_px - float(prev_close)) / float(prev_close)) * 100.0
+        if not (min_gap_pct <= abs(gap_pct) <= max_gap_pct):
+            continue
+
+        side = None
+        if gap_pct > 0 and close_px > open_px and nifty_dir >= 0:
+            side = "LONG"
+        elif gap_pct < 0 and close_px < open_px and nifty_dir <= 0:
+            side = "SHORT"
+        if side is None:
+            continue
+
+        rvol = float(r0["rvol"]) if pd.notna(r0["rvol"]) else 1.0
+        sl_dist = close_px * (sl_pct / 100.0)
+        sl = close_px - sl_dist if side == "LONG" else close_px + sl_dist
+        tp = close_px + (sl_dist * target_rr) if side == "LONG" else close_px - (sl_dist * target_rr)
+        sector = (sector_map or {}).get(sym, get_symbol_sector(sym))
+        nt_label = "BULLISH" if nifty_dir > 0 else ("BEARISH" if nifty_dir < 0 else "NEUTRAL")
+
+        candidates.append(
+            IntradaySignal(
+                symbol=sym,
+                sector=sector,
+                side=side,
+                timestamp=r0["dt"].to_pydatetime(),
+                entry_price=round(close_px, 2),
+                stop_loss=round(sl, 2),
+                target=round(tp, 2),
+                orb_high=round(float(r0["High"]), 2),
+                orb_low=round(float(r0["Low"]), 2),
+                vwap=round(close_px, 2),
+                ema9=round(close_px, 2),
+                ema20=round(close_px, 2),
+                breakout_vol_ratio=round(rvol, 2),
+                nifty_trend=nt_label,
+                gap_pct=round(gap_pct, 2),
+                score=round(min(100.0, rvol * 10.0), 1),
+                reason=f"Gap & Go ({gap_pct:+.2f}%) + 09:15 confirm + RVOL {rvol:.2f}x + Nifty {nt_label}",
+            )
+        )
+
+    candidates.sort(key=lambda s: s.breakout_vol_ratio, reverse=True)
+    picked: list[IntradaySignal] = []
+    used_sectors: set[str] = set()
+    for sig in candidates:
+        if sig.sector in used_sectors:
+            continue
+        picked.append(sig)
+        used_sectors.add(sig.sector)
+        if len(picked) >= max_picks:
+            break
+    return picked

@@ -36,14 +36,14 @@ WATCHLIST_SECTORS: Dict[str, str] = {
 
 @dataclass(frozen=True)
 class RiskConfig:
-    capital: float = 50000.0
-    max_risk_per_trade_pct: float = 0.75     # 0.75% capital risk per trade
+    capital: float = 100000.0
+    max_risk_per_trade_pct: float = 1.0      # 1.0% per trade (Rs.1,000 x 2 = Rs.2,000/day)
     daily_loss_limit_pct: float = 2.0        # -2.0% daily loss kill-switch
-    max_trades_per_day: int = 3
+    max_trades_per_day: int = 2
     max_open_per_sector: int = 1
-    min_rr: float = 2.0
+    min_rr: float = 1.5
     min_sl_pct: float = 0.60                 # floor to avoid cost/slippage eating RR
-    max_sl_pct: float = 1.50                 # skip over-extended SL setups
+    max_sl_pct: float = 2.00                 # Gap & Go verified SL width (2.0%)
     breakeven_trigger_r: float = 1.0         # move SL to BE + cost at +1.0R
     max_position_value_pct: float = 100.0    # 1x cash default (no forced leverage)
     slippage_rate: float = DEFAULT_SLIPPAGE_RATE
