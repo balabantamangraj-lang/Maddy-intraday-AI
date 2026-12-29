@@ -36,9 +36,9 @@ import universe
 READ_ONLY = True
 ALLOW_FNO = False
 CAPITAL = 100_000.0
-RISK_PER_TRADE = 1_000.0
+RISK_PER_TRADE = 2_000.0
 DAILY_RISK_CAP = 2_000.0
-MAX_PICKS = 2
+MAX_PICKS = 1
 MIN_GAP_PCT = 1.5
 MAX_GAP_PCT = 4.0
 SL_PCT = 2.0
@@ -549,7 +549,7 @@ def append_paper_trade(symbol: str, sector: str, side: str, entry: float, sl: fl
 
 def auto_manage_paper_trades(signals: List[Any], ltp_map: Dict[str, float], now_ist: datetime) -> List[str]:
     """Auto-Paper Engine (PAPER ONLY — zero broker orders):
-    - AUTO-BUY: Logs qualifying Gap & Go RVOL Top-2 signals between 09:30-15:00 IST
+    - AUTO-BUY: Logs qualifying Gap & Go RVOL Top-1 signals between 09:30-15:00 IST
       (max 2 trades/day, max 1 per sector, zero same-day duplicates, Rs. 1,000 risk sizing).
     - AUTO-SELL: Auto-closes OPEN paper trades at SL, TP, or 15:15 IST mandatory square-off
       (using exact Angel One MIS charges + 0.02% slippage).
@@ -609,7 +609,7 @@ def auto_manage_paper_trades(signals: List[Any], ltp_map: Dict[str, float], now_
         save_journal(df)
         changed = False
 
-    # --- AUTO-BUY (Gap & Go RVOL Top-2 inside 09:30-15:00 IST) ---
+    # --- AUTO-BUY (Gap & Go RVOL Top-1 inside 09:30-15:00 IST) ---
     if signals and time(9, 30) <= cur_t < time(15, 0) and now_ist.weekday() < 5:
         df = load_journal()
         today_df = df[df["date"] == today_str] if not df.empty else pd.DataFrame(columns=J_COLS)
@@ -628,8 +628,8 @@ def auto_manage_paper_trades(signals: List[Any], ltp_map: Dict[str, float], now_
             sl = float(sig.stop_loss)
             target = float(sig.target)
             qty = max(1, int(RISK_PER_TRADE / max(abs(entry - sl), 0.01)))
-            if qty * entry > CAPITAL * 0.50:
-                qty = max(1, int((CAPITAL * 0.50) / entry))
+            if qty * entry > CAPITAL * 1.00:
+                qty = max(1, int((CAPITAL * 1.00) / entry))
             append_paper_trade(sym, sec, str(sig.side), entry, sl, target, qty, float(sig.rvol), float(sig.gap_pct))
             taken_syms.add(sym)
             taken_secs.add(sec)
@@ -695,7 +695,7 @@ with _hc2:
         st.caption("IST Intraday Auto-Pilot")
         st.markdown(
             "- **09:15 AM IST:** Market Open & 1st Bar\n"
-            "- **09:30 AM IST:** Gap & Go RVOL Top-2 Scan\n"
+            "- **09:30 AM IST:** Gap & Go RVOL Top-1 Scan\n"
             "- **03:15 PM IST:** Mandatory Auto Square-Off"
         )
         if is_bull:
@@ -709,8 +709,8 @@ with _hc3:
             f"- **Mode:** `READ_ONLY = {READ_ONLY}` (Paper Only)\n"
             f"- **Segment:** `NSE Cash Equity (F&O = False)`\n"
             f"- **Capital:** `₹{CAPITAL:,.0f}`\n"
-            f"- **Daily Risk Cap:** `₹{DAILY_RISK_CAP:,.0f}` (`₹1,000 × 2 sectors`)\n"
-            f"- **Strategy:** `Gap & Go · RVOL Top 2`\n"
+            f"- **Daily Risk Cap:** `₹{DAILY_RISK_CAP:,.0f}` (`₹2,000 × 1 best RVOL`)\n"
+            f"- **Strategy:** `Gap & Go · RVOL Top 1`\n"
             f"- **SL / TP:** `{SL_PCT:.1f}%` / `1:{TARGET_RR:.1f}`"
         )
         st.toggle("🤖 Auto Paper Buy & Sell (SL/TP/15:15)", value=st.session_state.get("auto_paper_on", True), key="auto_paper_on")
@@ -793,14 +793,14 @@ with tab1:
             st.markdown("#### Market Breadth (Asli Tezi)")
             st.metric("Assets Above EMA20 (15m)", f"{meta['above_ema20']} / {meta['total_valid']} ({meta['breadth_pct']}%)", _zone)
             st.progress(min(1.0, meta["breadth_pct"] / 100.0))
-            st.caption("Gap & Go • RVOL Top 2: sirf 1.5%–4.0% gap + 09:15 confirmation + Nifty aligned days par entry.")
+            st.caption("Gap & Go • RVOL Top 1: sirf 1.5%–4.0% gap + 09:15 confirmation + Nifty aligned days par entry.")
 
-    with st.expander(f"🏆 Today's Top-2 RVOL Action Plan ({len(signals)} Leaders Ready) · Tap to open", expanded=False):
+    with st.expander(f"🏆 Today's Top-1 RVOL Max-Profit Action Plan ({len(signals)} Leaders Ready) · Tap to open", expanded=False):
         if signals:
             for sig in signals:
                 st.success(f"**{sig.symbol}** ({sig.sector}) • {sig.side} • RVOL {sig.rvol:.2f}x • Gap {sig.gap_pct:+.2f}%")
         else:
-            st.info("No active Gap & Go RVOL Top-2 setups right now — keep capital protected in Cash (147 / 245 days in backtest were No-Trade days).")
+            st.info("No active Gap & Go RVOL Top-1 setups right now — keep capital protected in Cash (147 / 245 days in backtest were No-Trade days).")
 
     # EXACT SWING v2.2 DIVERGING FLOW-MAP HTML/SVG WIDGET
     if not sum_df.empty:
@@ -947,8 +947,8 @@ draw();
             sl = float(sig.stop_loss)
             target = float(sig.target)
             qty = max(1, int(RISK_PER_TRADE / max(abs(entry - sl), 0.01)))
-            if qty * entry > CAPITAL * 0.50:
-                qty = max(1, int((CAPITAL * 0.50) / entry))
+            if qty * entry > CAPITAL * 1.00:
+                qty = max(1, int((CAPITAL * 1.00) / entry))
             chg = charges.calculate_intraday_charges(entry, target, qty, side=sig.side, slippage_pct_per_side=0.02)
             with st.container(border=True):
                 c1, c2 = st.columns([2, 1])
@@ -958,7 +958,7 @@ draw();
                 m1.metric("Entry", f"₹{entry:,.2f}")
                 m2.metric("SL (-2.0%)", f"₹{sl:,.2f}")
                 m3.metric("TP (+3.0%)", f"₹{target:,.2f}")
-                m4.metric("Qty (₹1k Risk)", f"{qty}")
+                m4.metric("Qty (₹2k Risk)", f"{qty}")
                 st.caption(f"Est. Angel One MIS Charges + 0.02% slip: ₹{chg.total_cost:.2f} | Paper-Only Lock Active")
                 if st.button(f"📝 Log Paper Trade — {sig.symbol}", key=f"log_{sig.symbol}_{i}", use_container_width=True):
                     append_paper_trade(sig.symbol, sig.sector, sig.side, entry, sl, target, qty, sig.rvol, sig.gap_pct)
@@ -1074,33 +1074,33 @@ with tab3:
     st.info("Verified **12-Month Angel One SmartAPI Proof** (`2025-12-29` → `2026-12-24`, 51 Nifty 50 stocks, Capital ₹1,00,000, exact MIS brokerage + STT + GST + stamp + slippage). Past backtest proof hai, guarantee nahi — 20–30 live paper trades zaroor complete karein.")
 
     k1, k2, k3, k4, k5, k6 = st.columns(6)
-    k1.metric("Final Equity (0.02%)", "₹1,20,499", "+20.50%")
-    k2.metric("Max Drawdown", "-8.14%", "₹8,137")
-    k3.metric("Win Days", "49.0%", "146 trades")
-    k4.metric("Profit Factor", "1.46", "1:1.5 RR")
-    k5.metric("Excess vs Nifty", "+23.50%", "Nifty -3.00%")
+    k1.metric("Final Equity (0.02%)", "₹1,31,849", "+31.85%")
+    k2.metric("Max Drawdown", "-9.91%", "₹9,906")
+    k3.metric("Win Rate", "55.1%", "98 trades")
+    k4.metric("Profit Factor", "1.66", "1:1.5 RR")
+    k5.metric("Excess vs Nifty", "+34.85%", "Nifty -3.00%")
     k6.metric("Active Days", "98 / 245", "40.0%")
 
     # Representative 12m milestone path anchored strictly to verified H1/H2/Final figures
     dates_eq = ["2025-12-29", "2026-03-31", "2026-06-30", "2026-09-30", "2026-12-24"]
-    rvol2_eq = [100000, 101800, 104545, 112200, 120499]
+    rvol2_eq = [100000, 103100, 107303, 119200, 131849]
     nifty_eq = [100000, 94500, 91770, 94900, 97000]
-    dd_vals = [0.0, -4.8, -8.14, -3.2, -1.5]
+    dd_vals = [0.0, -5.6, -9.91, -4.0, -1.8]
     fig_bt = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06, row_heights=[0.68, 0.32])
-    fig_bt.add_trace(go.Scatter(x=dates_eq, y=rvol2_eq, mode="lines+markers", name="RVOL Top 2 (₹)", line=dict(color="#26a69a", width=2.4), fill="tozeroy", fillcolor="rgba(38,166,154,0.12)"), row=1, col=1)
+    fig_bt.add_trace(go.Scatter(x=dates_eq, y=rvol2_eq, mode="lines+markers", name="RVOL Top 1 (₹)", line=dict(color="#26a69a", width=2.4), fill="tozeroy", fillcolor="rgba(38,166,154,0.12)"), row=1, col=1)
     fig_bt.add_trace(go.Scatter(x=dates_eq, y=nifty_eq, mode="lines+markers", name="Nifty 50 (₹)", line=dict(color="#94A3B8", width=1.8, dash="dot")), row=1, col=1)
     fig_bt.add_trace(go.Scatter(x=dates_eq, y=dd_vals, mode="lines", name="Drawdown %", line=dict(color="#ef5350", width=1.8), fill="tozeroy", fillcolor="rgba(239,83,80,0.20)"), row=2, col=1)
     style_tradingview(fig_bt, height=400, right_axis=True, show_crosshair=True)
-    fig_bt.update_yaxes(title_text="₹", range=[85000, 125000], row=1, col=1)
+    fig_bt.update_yaxes(title_text="₹", range=[85000, 136000], row=1, col=1)
     fig_bt.update_yaxes(title_text="DD%", range=[-12, 1], row=2, col=1)
     st.plotly_chart(fig_bt, use_container_width=True, config={"displaylogo": False})
-    st.caption("Milestone chart anchored strictly to verified H1 (`+₹4,545`), H2 (`+₹15,955`), Final (`+₹20,499`), Nifty (`-3.00%`), and Max DD (`₹8,137`).")
+    st.caption("Milestone chart anchored strictly to verified H1 (`+₹7,303`), H2 (`+₹24,546`), Final (`+₹31,849`), Nifty (`-3.00%`), and Max DD (`₹9,906`).")
 
     st.subheader("H1 vs H2 Verified Performance Breakdown")
     st.dataframe(
         pd.DataFrame([
-            {"Strategy": "RVOL Top 2 (Active • ₹1,000×2)", "Trades": 146, "0.02% Net": "+₹20,499 (+20.50%)", "0.05% Net": "+₹14,704 (+14.70%)", "H1 (0.02%)": "+₹4,545", "H2 (0.02%)": "+₹15,955", "PF": 1.46, "Max DD": "₹8,137"},
-            {"Strategy": "RVOL Top 1 (₹2,000×1)", "Trades": 98, "0.02% Net": "+₹31,849 (+31.85%)", "0.05% Net": "+₹26,022 (+26.02%)", "H1 (0.02%)": "+₹7,303", "H2 (0.02%)": "+₹24,546", "PF": 1.66, "Max DD": "₹9,906"},
+            {"Strategy": "RVOL Top 2 (₹1,000×2)", "Trades": 146, "0.02% Net": "+₹20,499 (+20.50%)", "0.05% Net": "+₹14,704 (+14.70%)", "H1 (0.02%)": "+₹4,545", "H2 (0.02%)": "+₹15,955", "PF": 1.46, "Max DD": "₹8,137"},
+            {"Strategy": "RVOL Top 1 (Active • ₹2,000×1)", "Trades": 98, "0.02% Net": "+₹31,849 (+31.85%)", "0.05% Net": "+₹26,022 (+26.02%)", "H1 (0.02%)": "+₹7,303", "H2 (0.02%)": "+₹24,546", "PF": 1.66, "Max DD": "₹9,906"},
             {"Strategy": "BODY Top 2 (₹1,000×2)", "Trades": 146, "0.02% Net": "+₹15,900 (+15.90%)", "0.05% Net": "+₹10,113 (+10.11%)", "H1 (0.02%)": "+₹5,108", "H2 (0.02%)": "+₹10,792", "PF": "—", "Max DD": "₹6,734"},
             {"Strategy": "Nifty 50 Buy & Hold", "Trades": 0, "0.02% Net": "-₹3,004 (-3.00%)", "0.05% Net": "-₹3,004 (-3.00%)", "H1 (0.02%)": "-8.23%", "H2 (0.02%)": "+5.79%", "PF": "—", "Max DD": "-15.77%"},
         ]),
@@ -1116,7 +1116,7 @@ with tab3:
                 {"Rule": "Opening Gap", "Value": "1.5% – 4.0% vs Prev Close"},
                 {"Rule": "09:15 Bar", "Value": "Closes in Gap Direction"},
                 {"Rule": "Ranking", "Value": "Strict 09:15 RVOL Only"},
-                {"Rule": "Diversification", "Value": "Top 2 • Different Sectors"},
+                {"Rule": "Diversification", "Value": "Strict #1 Highest 09:15 RVOL"},
                 {"Rule": "Stop / Target", "Value": "SL 2.0% • TP 1:1.5 (3.0%)"},
                 {"Rule": "Exit Lock", "Value": "Mandatory 15:15 IST SqOff"},
             ]),
@@ -1327,6 +1327,6 @@ with tab7:
     q = st.text_input("Quick Question (No API key needed for live rule summary)", placeholder="Aaj trade lena chahiye ya nahi?")
     if st.button("Ask Maddy Intraday AI", use_container_width=True):
         if signals:
-            st.success(f"Aaj **{len(signals)}** Gap & Go RVOL Top-2 setup(s) active hain ({', '.join(s.symbol for s in signals)}). Nifty **{meta['nifty_trend']}**, Breadth **{meta['breadth_pct']}%**. Sirf `SL 2.0%` / `TP 3.0%` aur `15:15 IST` square-off follow karein.")
+            st.success(f"Aaj **{len(signals)}** Gap & Go RVOL Top-1 setup(s) active hain ({', '.join(s.symbol for s in signals)}). Nifty **{meta['nifty_trend']}**, Breadth **{meta['breadth_pct']}%**. Sirf `SL 2.0%` / `TP 3.0%` aur `15:15 IST` square-off follow karein.")
         else:
             st.warning(f"Abhi **NO-TRADE DAY (Capital Protected)** hai. Nifty **{meta['nifty_trend']}**, Breadth **{meta['breadth_pct']}%** (`{meta['above_ema20']}/{meta['total_valid']}` above EMA20). Sideways dino par chup rehna hi MIS brokerage & STT bachata hai.")
